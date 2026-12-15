@@ -1,5 +1,7 @@
 #include "main-window.h"
+#include <QActionGroup>
 #include <QCloseEvent>
+#include <QColorDialog>
 #include <QCompleter>
 #include <QDesktopServices>
 #include <QDir>
@@ -9,6 +11,7 @@
 #include <QMessageBox>
 #include <QMimeData>
 #include <QNetworkProxy>
+#include <QPointer>
 #include <QShortcut>
 #include <QStringList>
 #if (QT_VERSION >= QT_VERSION_CHECK(5, 4, 0))
@@ -59,7 +62,9 @@
 #include "tags/tag-stylist.h"
 #include "theme-loader.h"
 #include "ui/QAffiche.h"
+#include "ui/qclosabletabwidget.h"
 #include "ui/tab-close-button.h"
+#include "ui/tab-group-manager.h"
 #include "ui/tab-selector.h"
 #include "utils/blacklist-fix/blacklist-fix-1.h"
 #include "utils/empty-dirs-fix/empty-dirs-fix-1.h"
@@ -275,6 +280,13 @@ void MainWindow::init(const QStringList &args, const QMap<QString, QString> &par
 	ui->tabWidget->tabBar()->setContextMenuPolicy(Qt::CustomContextMenu);
 	connect(ui->tabWidget->tabBar(), &QTabBar::customContextMenuRequested, this, &MainWindow::tabContextMenuRequested);
 
+	// Tab groups (only search tabs can be grouped, not "static" tabs such as favorites or downloads)
+	TabGroupManager *tabGroups = ui->tabWidget->groups();
+	tabGroups->setGroupableFilter([](QWidget *widget) {
+		return qobject_cast<SearchTab*>(widget) != nullptr && qobject_cast<FavoritesTab*>(widget) == nullptr;
+	});
+	connect(tabGroups, &TabGroupManager::changed, this, &MainWindow::updateTabs);
+
 	// Monitors tab
 	m_monitoringCenter = new MonitoringCenter(m_profile, m_downloadQueue, this);
 	connect(m_monitoringCenter, &MonitoringCenter::notify, [this](const Monitor &monitor, const QString &msg) {
@@ -437,7 +449,7 @@ void MainWindow::initialLoginsDone()
 			ui->tabWidget->setCurrentWidget(m_logTab);
 		}
 	} else {
-		ui->tabWidget->setCurrentIndex(qMax(0, m_forcedTab.toInt()));
+		ui->tabWidget->setCurrentIndex(ui->tabWidget->groups()->indexIgnoringHeaders(qMax(0, m_forcedTab.toInt())));
 	}
 	m_forcedTab.clear();
 
@@ -565,16 +577,39 @@ void MainWindow::addTabs()
 	}
 }
 
+QList<SearchTab*> MainWindow::orderedTabs() const
+{
+	// Search tabs, in the order in which they are displayed
+	QList<SearchTab*> tabs;
+	for (int i = 0; i < ui->tabWidget->count(); ++i) {
+		auto *tab = qobject_cast<SearchTab*>(ui->tabWidget->widget(i));
+		if (tab != nullptr && m_tabs.contains(tab)) {
+			tabs.append(tab);
+		}
+	}
+
+	// Should not happen, but just in case some tabs are not in the tab widget anymore
+	for (SearchTab *tab : m_tabs) {
+		if (!tabs.contains(tab)) {
+			tabs.append(tab);
+		}
+	}
+
+	return tabs;
+}
 bool MainWindow::saveTabs(const QString &filename)
 {
-	return TabsLoader::save(filename, m_tabs, ui->tabWidget->currentWidget());
+	QList<SearchTab*> tabs = orderedTabs();
+	return TabsLoader::save(filename, tabs, ui->tabWidget->currentWidget(), ui->tabWidget->groups());
 }
 bool MainWindow::loadTabs(const QString &filename)
 {
 	QList<SearchTab*> tabs;
 	QVariant currentTab;
+	QJsonArray groups;
+	QHash<SearchTab*, QString> tabGroups;
 
-	if (!TabsLoader::load(filename, tabs, currentTab, m_profile, m_downloadQueue, this)) {
+	if (!TabsLoader::load(filename, tabs, currentTab, m_profile, m_downloadQueue, this, &groups, &tabGroups)) {
 		return false;
 	}
 
@@ -584,6 +619,21 @@ bool MainWindow::loadTabs(const QString &filename)
 		if (!preload) {
 			m_tabsWaitingForPreload.append(tab);
 		}
+	}
+
+	// Restore tab groups
+	for (const auto &groupJson : qAsConst(groups)) {
+		const QJsonObject group = groupJson.toObject();
+		const QString id = group["id"].toString();
+
+		QList<QWidget*> members;
+		for (auto *tab : qAsConst(tabs)) {
+			if (!id.isEmpty() && tabGroups.value(tab) == id) {
+				members.append(tab);
+			}
+		}
+
+		ui->tabWidget->groups()->restoreGroup(group, members);
 	}
 
 	m_forcedTab = currentTab;
@@ -622,6 +672,11 @@ void MainWindow::tabClosed(SearchTab *tab)
 	// Store closed tab information
 	QJsonObject obj;
 	tab->write(obj);
+	TabGroupManager *tabGroups = ui->tabWidget->groups();
+	TabGroup *group = tabGroups->groupOf(tab);
+	if (group != nullptr) {
+		obj["tabGroup"] = tabGroups->toJson(group);
+	}
 	m_closedTabs.push(obj);
 	if (m_closedTabs.count() > CLOSED_TAB_HISTORY_MAX) {
 		m_closedTabs.removeFirst();
@@ -640,7 +695,25 @@ void MainWindow::restoreLastClosedTab()
 
 	QJsonObject infos = m_closedTabs.pop();
 	SearchTab *tab = TabsLoader::loadTab(infos, m_profile, m_downloadQueue, this, true);
+	if (tab == nullptr) {
+		ui->actionRestoreLastClosedTab->setEnabled(!m_closedTabs.isEmpty());
+		return;
+	}
 	addSearchTab(tab);
+
+	// Put the tab back in its group, re-creating the group if it does not exist anymore
+	if (infos.contains("tabGroup")) {
+		TabGroupManager *tabGroups = ui->tabWidget->groups();
+		const QJsonObject groupJson = infos["tabGroup"].toObject();
+		TabGroup *group = tabGroups->group(groupJson["id"].toString());
+		if (group != nullptr) {
+			tabGroups->addToGroup(tab, group);
+		} else {
+			QJsonObject expanded = groupJson;
+			expanded["collapsed"] = false;
+			tabGroups->restoreGroup(expanded, { tab });
+		}
+	}
 
 	ui->actionRestoreLastClosedTab->setEnabled(!m_closedTabs.isEmpty());
 }
@@ -698,15 +771,25 @@ void MainWindow::closeCurrentTab()
 
 void MainWindow::tabNext()
 {
-	int index = ui->tabWidget->currentIndex();
-	int count = ui->tabWidget->count();
-	ui->tabWidget->setCurrentIndex((index + 1) % count);
+	selectSiblingTab(1);
 }
 void MainWindow::tabPrev()
 {
-	int index = ui->tabWidget->currentIndex();
-	int count = ui->tabWidget->count();
-	ui->tabWidget->setCurrentIndex((index - 1 + count) % count);
+	selectSiblingTab(-1);
+}
+void MainWindow::selectSiblingTab(int direction)
+{
+	// Skip group headers and tabs hidden in collapsed groups
+	const QTabBar *tabBar = ui->tabWidget->tabBar();
+	const int index = ui->tabWidget->currentIndex();
+	const int count = ui->tabWidget->count();
+	for (int i = 1; i < count; ++i) {
+		const int candidate = ((index + direction * i) % count + count) % count;
+		if (tabBar->isTabVisible(candidate) && tabBar->isTabEnabled(candidate)) {
+			ui->tabWidget->setCurrentIndex(candidate);
+			return;
+		}
+	}
 }
 
 void MainWindow::saveFolder()
@@ -923,31 +1006,183 @@ void MainWindow::utilMd5DatabaseConverter()
 
 void MainWindow::tabContextMenuRequested(const QPoint &pos)
 {
-	Q_UNUSED(pos)
+	const int tabIndex = ui->tabWidget->tabBar()->tabAt(pos);
+	TabGroupManager *tabGroups = ui->tabWidget->groups();
 
-	int tabIndex = ui->tabWidget->tabBar()->tabAt(pos);
+	QMenu menu(this);
 
-	auto *menu = new QMenu(this);
+	// Right click on a group header
+	TabGroup *headerGroup = tabGroups->headerGroupAt(tabIndex);
+	if (headerGroup != nullptr) {
+		addTabGroupHeaderActions(&menu, headerGroup->id);
+		menu.exec(QCursor::pos());
+		return;
+	}
+
 	if (tabIndex != -1) {
-		auto *tab = dynamic_cast<SearchTab*>(ui->tabWidget->widget(tabIndex));
+		QWidget *widget = ui->tabWidget->widget(tabIndex);
+		auto *tab = dynamic_cast<SearchTab*>(widget);
 		if (tab != nullptr && tab->maximumWidth() != 16777214) {
 			if (tab->isLocked()) {
-				menu->addAction(QIcon(":/images/icons/unlock.png"), tr("Unlock tab"), [this, tab]() {
+				menu.addAction(QIcon(":/images/icons/unlock.png"), tr("Unlock tab"), [this, tab]() {
 					tab->setLocked(false);
 					updateTabTitle(tab);
 				});
 			} else {
-				menu->addAction(QIcon(":/images/icons/lock.png"), tr("Lock tab"), [this, tab]() {
+				menu.addAction(QIcon(":/images/icons/lock.png"), tr("Lock tab"), [this, tab]() {
 					tab->setLocked(true);
 					updateTabTitle(tab);
 				});
 			}
-			menu->addSeparator();
+			menu.addSeparator();
+		}
+		if (tabGroups->isGroupable(widget)) {
+			addTabGroupActions(&menu, widget);
+			menu.addSeparator();
 		}
 	}
-	menu->addAction(ui->actionAddtab);
-	menu->addAction(ui->actionRestoreLastClosedTab);
-	menu->exec(QCursor::pos());
+	menu.addAction(ui->actionAddtab);
+	menu.addAction(ui->actionRestoreLastClosedTab);
+	menu.exec(QCursor::pos());
+}
+
+static QString escapeMenuText(QString text)
+{
+	return text.replace('&', QStringLiteral("&&"));
+}
+
+void MainWindow::addTabGroupActions(QMenu *menu, QWidget *tab)
+{
+	TabGroupManager *tabGroups = ui->tabWidget->groups();
+	TabGroup *currentGroup = tabGroups->groupOf(tab);
+	QPointer<QWidget> tabPtr(tab);
+
+	menu->addAction(tr("Add tab to new group"), [this, tabPtr]() {
+		bool ok = false;
+		const QString name = QInputDialog::getText(this, tr("New tab group"), tr("Group name:"), QLineEdit::Normal, QString(), &ok);
+		if (ok && !tabPtr.isNull()) {
+			ui->tabWidget->groups()->createGroup({ tabPtr.data() }, name.trimmed());
+		}
+	});
+
+	const QList<TabGroup*> groups = tabGroups->groups();
+	if (groups.count() > (currentGroup != nullptr ? 1 : 0)) {
+		QMenu *groupsMenu = menu->addMenu(tr("Add tab to group"));
+		for (TabGroup *group : groups) {
+			if (group == currentGroup) {
+				continue;
+			}
+			const QString groupId = group->id;
+			groupsMenu->addAction(TabGroupManager::colorIcon(group->color), escapeMenuText(tabGroups->displayName(group)), [this, tabPtr, groupId]() {
+				TabGroupManager *tabGroups = ui->tabWidget->groups();
+				TabGroup *group = tabGroups->group(groupId);
+				if (group != nullptr && !tabPtr.isNull()) {
+					tabGroups->addToGroup(tabPtr.data(), group);
+				}
+			});
+		}
+	}
+
+	if (currentGroup != nullptr) {
+		menu->addAction(tr("Remove tab from group"), [this, tabPtr]() {
+			if (!tabPtr.isNull()) {
+				ui->tabWidget->groups()->removeFromGroup(tabPtr.data());
+			}
+		});
+	}
+}
+
+void MainWindow::addTabGroupHeaderActions(QMenu *menu, const QString &groupId)
+{
+	TabGroupManager *tabGroups = ui->tabWidget->groups();
+	TabGroup *group = tabGroups->group(groupId);
+	if (group == nullptr) {
+		return;
+	}
+
+	// Name
+	menu->addAction(tr("Rename group..."), [this, groupId]() {
+		TabGroupManager *tabGroups = ui->tabWidget->groups();
+		TabGroup *group = tabGroups->group(groupId);
+		if (group == nullptr) {
+			return;
+		}
+
+		bool ok = false;
+		const QString name = QInputDialog::getText(this, tr("Rename group"), tr("Group name:"), QLineEdit::Normal, group->name, &ok);
+
+		// The group might have been removed while the dialog was open
+		group = tabGroups->group(groupId);
+		if (ok && group != nullptr) {
+			tabGroups->setName(group, name.trimmed());
+		}
+	});
+
+	// Color
+	QMenu *colorMenu = menu->addMenu(TabGroupManager::colorIcon(group->color), tr("Color"));
+	auto *colorActions = new QActionGroup(colorMenu);
+	for (const TabGroupManager::NamedColor &preset : TabGroupManager::presetColors()) {
+		const QColor color = preset.color;
+		QAction *action = colorMenu->addAction(TabGroupManager::colorIcon(color), preset.name, [this, groupId, color]() {
+			TabGroupManager *tabGroups = ui->tabWidget->groups();
+			tabGroups->setColor(tabGroups->group(groupId), color);
+		});
+		action->setCheckable(true);
+		action->setChecked(group->color == color);
+		colorActions->addAction(action);
+	}
+	colorMenu->addSeparator();
+	colorMenu->addAction(tr("Custom color..."), [this, groupId]() {
+		TabGroupManager *tabGroups = ui->tabWidget->groups();
+		TabGroup *group = tabGroups->group(groupId);
+		if (group == nullptr) {
+			return;
+		}
+
+		const QColor color = QColorDialog::getColor(group->color, this, tr("Group color"));
+		if (color.isValid()) {
+			tabGroups->setColor(tabGroups->group(groupId), color);
+		}
+	});
+
+	// Collapse
+	menu->addAction(group->collapsed ? tr("Expand group") : tr("Collapse group"), [this, groupId]() {
+		TabGroupManager *tabGroups = ui->tabWidget->groups();
+		TabGroup *group = tabGroups->group(groupId);
+		if (group != nullptr) {
+			tabGroups->setCollapsed(group, !group->collapsed);
+		}
+	});
+	menu->addSeparator();
+
+	// Tabs
+	menu->addAction(tr("New tab in group"), [this, groupId]() {
+		addTab();
+		TabGroupManager *tabGroups = ui->tabWidget->groups();
+		TabGroup *group = tabGroups->group(groupId);
+		if (group != nullptr && !m_tabs.isEmpty()) {
+			tabGroups->addToGroup(m_tabs.last(), group);
+		}
+	});
+	menu->addAction(tr("Ungroup"), [this, groupId]() {
+		TabGroupManager *tabGroups = ui->tabWidget->groups();
+		tabGroups->ungroup(tabGroups->group(groupId));
+	});
+	menu->addAction(tr("Close group"), [this, groupId]() {
+		TabGroupManager *tabGroups = ui->tabWidget->groups();
+		TabGroup *group = tabGroups->group(groupId);
+		if (group == nullptr) {
+			return;
+		}
+
+		// Locked tabs are kept open (and in the group)
+		for (QWidget *widget : tabGroups->members(group)) {
+			auto *tab = qobject_cast<SearchTab*>(widget);
+			if (tab != nullptr && !tab->isLocked()) {
+				tab->close();
+			}
+		}
+	});
 }
 
 
@@ -971,8 +1206,11 @@ void MainWindow::loadTag(const QString &tag, bool newTab, bool background, bool 
 
 	if (newTab || m_tabs.isEmpty()) {
 		addTab(tag, background, save, source);
-	} else if (m_tabs.count() > 0 && ui->tabWidget->currentIndex() < m_tabs.count()) {
-		m_tabs[ui->tabWidget->currentIndex()]->setTags(tag);
+	} else {
+		auto *currentTab = qobject_cast<SearchTab*>(ui->tabWidget->currentWidget());
+		if (currentTab != nullptr && m_tabs.contains(currentTab)) {
+			currentTab->setTags(tag);
+		}
 	}
 }
 void MainWindow::loadTagTab(const QString &tag)

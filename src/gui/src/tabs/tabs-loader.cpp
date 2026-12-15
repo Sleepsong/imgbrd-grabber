@@ -15,12 +15,13 @@
 #include "monitors-tab.h"
 #include "pool-tab.h"
 #include "tag-tab.h"
+#include "ui/tab-group-manager.h"
 #include "ui_pool-tab.h"
 #include "ui_tag-tab.h"
 #include "utils/file-utils.h"
 
 
-bool TabsLoader::load(const QString &path, QList<SearchTab*> &allTabs, QVariant &currentTab, Profile *profile, DownloadQueue *downloadQueue, MainWindow *parent)
+bool TabsLoader::load(const QString &path, QList<SearchTab*> &allTabs, QVariant &currentTab, Profile *profile, DownloadQueue *downloadQueue, MainWindow *parent, QJsonArray *groups, QHash<SearchTab*, QString> *tabGroups)
 {
 	QSettings *settings = profile->getSettings();
 	const bool preload = settings->value("preloadAllTabs", false).toBool();
@@ -92,8 +93,17 @@ bool TabsLoader::load(const QString &path, QList<SearchTab*> &allTabs, QVariant 
 				SearchTab *tab = loadTab(infos, profile, downloadQueue, parent, preload);
 				if (tab != nullptr) {
 					allTabs.append(tab);
+					if (tabGroups != nullptr && infos.contains("group")) {
+						tabGroups->insert(tab, infos["group"].toString());
+					}
 				}
 			}
+
+			// Tab groups
+			if (groups != nullptr) {
+				*groups = object["groups"].toArray();
+			}
+
 			return true;
 		}
 
@@ -127,13 +137,27 @@ SearchTab *TabsLoader::loadTab(QJsonObject info, Profile *profile, DownloadQueue
 	return nullptr;
 }
 
-bool TabsLoader::save(const QString &path, QList<SearchTab*> &allTabs, QWidget *currentTab)
+bool TabsLoader::save(const QString &path, QList<SearchTab*> &allTabs, QWidget *currentTab, TabGroupManager *groups)
 {
 	QJsonArray tabsJson;
 	for (auto *tab : allTabs) {
 		QJsonObject tabJson;
 		tab->write(tabJson);
+		if (groups != nullptr) {
+			TabGroup *group = groups->groupOf(tab);
+			if (group != nullptr) {
+				tabJson["group"] = group->id;
+			}
+		}
 		tabsJson.append(tabJson);
+	}
+
+	// Tab groups
+	QJsonArray groupsJson;
+	if (groups != nullptr) {
+		for (TabGroup *group : groups->groups()) {
+			groupsJson.append(groups->toJson(group));
+		}
 	}
 
 	// Find tab index
@@ -156,6 +180,9 @@ bool TabsLoader::save(const QString &path, QList<SearchTab*> &allTabs, QWidget *
 	full["version"] = 2;
 	full["current"] = QJsonValue::fromVariant(current);
 	full["tabs"] = tabsJson;
+	if (!groupsJson.isEmpty()) {
+		full["groups"] = groupsJson;
+	}
 
 	// Write result
 	QJsonDocument saveDoc(full);

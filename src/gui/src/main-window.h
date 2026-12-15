@@ -27,6 +27,7 @@ class LogTab;
 class Favorite;
 class MonitoringCenter;
 class MonitorsTab;
+class QMenu;
 class QSettings;
 class SettingsDock;
 class Site;
@@ -82,6 +83,7 @@ class MainWindow : public QMainWindow
 		void focusSearch();
 		void tabNext();
 		void tabPrev();
+		void selectSiblingTab(int direction);
 		void setCurrentTab(QWidget *widget);
 		// Tag list
 		void loadMd5(const QString &path, bool newTab = true, bool background = true, bool save = true, SearchTab *source = nullptr);
@@ -110,6 +112,9 @@ class MainWindow : public QMainWindow
 
 	protected:
 		void initialLoginsDone();
+		QList<SearchTab*> orderedTabs() const;
+		void addTabGroupActions(QMenu *menu, QWidget *tab);
+		void addTabGroupHeaderActions(QMenu *menu, const QString &groupId);
 
 	private:
 		Profile *m_profile;

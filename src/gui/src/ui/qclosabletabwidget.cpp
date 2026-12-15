@@ -2,12 +2,42 @@
 #include <QMouseEvent>
 #include <QTabBar>
 #include "tabs/search-tab.h"
+#include "ui/group-tab-bar.h"
+#include "ui/tab-group-manager.h"
 
 
 QClosableTabWidget::QClosableTabWidget(QWidget *parent)
 	: QTabWidget(parent)
 {
+	// Tab groups support
+	m_tabBar = new GroupTabBar(this);
+	setTabBar(m_tabBar);
+	m_groups = new TabGroupManager(this);
+	m_tabBar->setGroupManager(m_groups);
+	connect(m_tabBar, &GroupTabBar::groupHeaderClicked, m_groups, &TabGroupManager::toggleCollapsedAt);
+	connect(m_tabBar, &GroupTabBar::tabDragFinished, m_groups, &TabGroupManager::tabDragFinished);
+	connect(this, &QTabWidget::currentChanged, m_groups, &TabGroupManager::currentChanged);
+
 	tabBar()->installEventFilter(this);
+}
+
+TabGroupManager *QClosableTabWidget::groups() const
+{
+	return m_groups;
+}
+
+void QClosableTabWidget::tabInserted(int index)
+{
+	QTabWidget::tabInserted(index);
+	m_groups->tabInserted(index);
+	emit tabCountChanged();
+}
+
+void QClosableTabWidget::tabRemoved(int index)
+{
+	QTabWidget::tabRemoved(index);
+	m_groups->tabRemoved(index);
+	emit tabCountChanged();
 }
 
 bool QClosableTabWidget::eventFilter(QObject *o, QEvent *e)
