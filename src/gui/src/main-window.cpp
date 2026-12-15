@@ -59,6 +59,7 @@
 #include "tags/tag-stylist.h"
 #include "theme-loader.h"
 #include "ui/QAffiche.h"
+#include "ui/tab-close-button.h"
 #include "ui/tab-selector.h"
 #include "utils/blacklist-fix/blacklist-fix-1.h"
 #include "utils/empty-dirs-fix/empty-dirs-fix-1.h"
@@ -540,10 +541,8 @@ void MainWindow::addSearchTab(SearchTab *w, bool background, bool save, SearchTa
 
 	m_tabSelector->updateCounter();
 
-	auto *closeTab = new QPushButton(QIcon(":/images/close.png"), "", this);
-		closeTab->setFlat(true);
-		closeTab->resize(QSize(8, 8));
-		connect(closeTab, &QPushButton::clicked, w, &SearchTab::close);
+	auto *closeTab = new TabCloseButton(this);
+		connect(closeTab, &TabCloseButton::clicked, w, &SearchTab::close);
 		ui->tabWidget->findChild<QTabBar*>()->setTabButton(index, QTabBar::RightSide, closeTab);
 
 	if (!background) {
