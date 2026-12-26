@@ -17,7 +17,7 @@ popd
 QT_DATA_DIR="$(qmake -query QT_INSTALL_DATA 2> /dev/null || true)"
 if [ -n "$QT_DATA_DIR" ] && [ -d "$QT_DATA_DIR/resources" ]; then
     mkdir -p "$APP_DIR/usr/resources"
-    cp -v "$QT_DATA_DIR/resources/"* "$APP_DIR/usr/resources/"
+    cp -rv "$QT_DATA_DIR/resources/." "$APP_DIR/usr/resources/"
 fi
 
 # See https://github.com/probonopd/linuxdeployqt
