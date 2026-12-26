@@ -16,6 +16,7 @@
 #include "external/exiftool.h"
 #include "functions.h"
 #include "logger.h"
+#include "models/existing-posts-checker.h"
 #include "models/favorite.h"
 #include "models/md5-database/md5-database-sqlite.h"
 #include "models/md5-database/md5-database-text.h"
@@ -236,6 +237,7 @@ Profile::~Profile()
 		m_settings->deleteLater();
 	}
 
+	delete m_existingPostsChecker;
 	qDeleteAll(m_sources);
 	delete m_commands;
 	delete m_md5s;
@@ -607,6 +609,13 @@ Exiftool &Profile::getExiftool() { return *m_exiftool; }
 QStringList &Profile::getAutoComplete() { return m_autoComplete; }
 Blacklist &Profile::getBlacklist() { return m_blacklist; }
 History *Profile::getHistory() { return m_history; }
+ExistingPostsChecker *Profile::getExistingPostsChecker()
+{
+	if (m_existingPostsChecker == nullptr) {
+		m_existingPostsChecker = new ExistingPostsChecker(this);
+	}
+	return m_existingPostsChecker;
+}
 SearchViews *Profile::getSearchViews() { return m_searchViews; }
 const QMap<QString, Source*> &Profile::getSources() const { return m_sources; }
 const QMap<QString, Site*> &Profile::getSites() const { return m_sites; }

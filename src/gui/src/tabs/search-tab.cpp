@@ -18,6 +18,7 @@
 #include "logger.h"
 #include "main-window.h"
 #include "models/api/api.h"
+#include "models/existing-posts-checker.h"
 #include "models/favorite.h"
 #include "models/filtering/post-filter.h"
 #include "models/page.h"
@@ -38,6 +39,9 @@ SearchTab::SearchTab(Profile *profile, DownloadQueue *downloadQueue, MainWindow 
 	: QWidget(parent), m_profile(profile), m_downloadQueue(downloadQueue), m_screenName(std::move(screenName)), m_sites(profile->getSites()), m_favorites(profile->getFavorites()), m_parent(parent), m_settings(profile->getSettings()), m_pageMax(-1), m_stop(true), m_from_history(false), m_history_cursor(0)
 {
 	setAttribute(Qt::WA_DeleteOnClose);
+
+	// Mark posts that already exist on the source chosen in the options
+	connect(m_profile->getExistingPostsChecker(), &ExistingPostsChecker::found, this, &SearchTab::existingPostsFound);
 
 	// Checkboxes
 	m_checkboxesSignalMapper = new QSignalMapper(this);
@@ -475,6 +479,7 @@ void SearchTab::postLoading(Page *page, const QList<QSharedPointer<Image>> &imag
 	for (const auto &img : images) {
 		addResultsImage(img, page, merged);
 	}
+	checkExistingPosts(page, images);
 
 	// Re-enable endless loading if all sources have reached the last page
 	if (finished && page->isValid()) {
@@ -948,7 +953,11 @@ void SearchTab::addResultsImage(const QSharedPointer<Image> &img, Page *page, bo
 	auto *preview = new ImagePreview(img, widget, m_profile, m_downloadQueue, m_parent, this);
 	preview->setCustomContextMenu([this](QMenu *menu, const QSharedPointer<Image> &img) { this->thumbnailContextMenu(menu, img); });
 	if (isNewPost(img, page)) {
-		preview->setBadges({ { tr("NEW"), QColor(m_settings->value("Coloring/Badges/newPosts", "#16a34a").toString()) } });
+		preview->addBadge({ tr("NEW"), QColor(m_settings->value("Coloring/Badges/newPosts", "#16a34a").toString()), tr("Published since you last viewed this search") });
+	}
+	Site *existingSite = existingPostsSite();
+	if (existingSite != nullptr && img->parentSite() != existingSite && m_profile->getExistingPostsChecker()->exists(existingSite->url(), img->md5())) {
+		addExistingPostBadge(preview, existingSite->url());
 	}
 	m_boutons.insert(img.data(), preview);
 	m_thumbnailsLoading.insert(preview, img);
@@ -960,6 +969,48 @@ void SearchTab::addResultsImage(const QSharedPointer<Image> &img, Page *page, bo
 	connect(preview, &ImagePreview::clicked, [this, absolutePosition]() { this->openImage(absolutePosition); });
 	connect(preview, &ImagePreview::toggled, [this, absolutePosition](bool toggle, bool range) { this->toggleImage(absolutePosition, toggle, range); });
 	preview->load();
+}
+
+Site *SearchTab::existingPostsSite() const
+{
+	const QString url = m_settings->value("existingPostsSource").toString();
+	return url.isEmpty() ? nullptr : m_profile->getSites().value(url);
+}
+
+void SearchTab::checkExistingPosts(Page *page, const QList<QSharedPointer<Image>> &images)
+{
+	Site *site = existingPostsSite();
+	if (site == nullptr || page->site() == site) {
+		return;
+	}
+
+	QStringList md5s;
+	for (const QSharedPointer<Image> &img : images) {
+		if (img->isValid()) {
+			md5s.append(img->md5());
+		}
+	}
+	m_profile->getExistingPostsChecker()->check(site, md5s);
+}
+
+void SearchTab::addExistingPostBadge(ImagePreview *preview, const QString &site)
+{
+	const QColor color(m_settings->value("Coloring/Badges/existingPosts", "#2563eb").toString());
+	preview->addBadge({ QStringLiteral("\u2713 ") + tr("UPLOADED"), color, tr("Already on %1").arg(site) });
+}
+
+void SearchTab::existingPostsFound(const QString &site, const QSet<QString> &md5s)
+{
+	Site *existingSite = existingPostsSite();
+	if (existingSite == nullptr || existingSite->url() != site) {
+		return;
+	}
+
+	for (auto it = m_boutons.constBegin(); it != m_boutons.constEnd(); ++it) {
+		if (it.key()->parentSite() != existingSite && md5s.contains(it.key()->md5().toLower())) {
+			addExistingPostBadge(it.value(), site);
+		}
+	}
 }
 
 void SearchTab::startNewPostsView(const SearchQuery &query)

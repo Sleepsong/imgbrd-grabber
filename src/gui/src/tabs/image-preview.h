@@ -35,9 +35,11 @@ class ImagePreview : public QObject
 		void setChecked(bool checked);
 		void setDownloadProgress(qint64 v1, qint64 v2);
 		void setBadges(const QList<QBouton::Badge> &badges);
+		void addBadge(const QBouton::Badge &badge);
 
 	protected:
 		void showLoadingMessage();
+		QString tooltip() const;
 		void finishedLoading();
 
 	protected slots:

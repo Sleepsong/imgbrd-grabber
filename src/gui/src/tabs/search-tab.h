@@ -79,6 +79,9 @@ class SearchTab : public QWidget
 		void startNewPostsView(const SearchQuery &query);
 		void recordNewPostsView(Page *page);
 		bool isNewPost(const QSharedPointer<Image> &img, Page *page) const;
+		Site *existingPostsSite() const;
+		void checkExistingPosts(Page *page, const QList<QSharedPointer<Image>> &images);
+		void addExistingPostBadge(ImagePreview *preview, const QString &site);
 
 	protected slots:
 		void contextSaveSelected();
@@ -86,6 +89,7 @@ class SearchTab : public QWidget
 		void setEndlessLoadingMode(bool enabled);
 		void toggleSource(const QString &url);
 		void setFavoriteImage(const QString &name);
+		void existingPostsFound(const QString &site, const QSet<QString> &md5s);
 
 	private:
 		void addLayout(QLayout *layout, int row, int column);

@@ -299,6 +299,13 @@ OptionsWindow::OptionsWindow(Profile *profile, ThemeLoader *themeLoader, QWidget
 	ui->checkScaleFontSize->setChecked(settings->value("Interface/scaleFontSize", true).toBool());
 	ui->checkPreviewVideoIndicator->setChecked(settings->value("Interface/previewVideoIndicator", false).toBool());
 	ui->checkMarkNewPosts->setChecked(settings->value("markNewPosts", true).toBool());
+	QStringList existingPostsSources = m_profile->getSites().keys();
+	existingPostsSources.sort(Qt::CaseInsensitive);
+	ui->comboExistingPostsSource->addItem(tr("None"), QString());
+	for (const QString &source : existingPostsSources) {
+		ui->comboExistingPostsSource->addItem(source, source);
+	}
+	ui->comboExistingPostsSource->setCurrentIndex(qMax(0, ui->comboExistingPostsSource->findData(settings->value("existingPostsSource").toString())));
 
 	// Resize
 	settings->beginGroup("ImageSize");
@@ -1381,6 +1388,7 @@ void OptionsWindow::save()
 	settings->setValue("infiniteScrollRememberPage", ui->checkInfiniteScrollRememberPage->isChecked());
 	settings->setValue("Interface/previewVideoIndicator", ui->checkPreviewVideoIndicator->isChecked());
 	settings->setValue("markNewPosts", ui->checkMarkNewPosts->isChecked());
+	settings->setValue("existingPostsSource", ui->comboExistingPostsSource->currentData().toString());
 
 	settings->setValue("Batch/end", ui->comboBatchEnd->currentIndex());
 	settings->beginGroup("Save");

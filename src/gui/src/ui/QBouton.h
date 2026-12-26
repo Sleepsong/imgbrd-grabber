@@ -16,6 +16,7 @@ class QBouton : public QPushButton
 		{
 			QString text;
 			QColor color;
+			QString description; // Shown in the thumbnail's tooltip
 		};
 
 		explicit QBouton(QVariant id = 0, bool resizeInsteadOfCropping = false, bool smartSizeHint = false, int border = 0, QColor color = QColor(), QWidget *parent = nullptr);

@@ -13,6 +13,7 @@
 #include <QUrl>
 #include <QVBoxLayout>
 #include <QWidget>
+#include <utility>
 #include "downloader/download-queue.h"
 #include "downloader/image-downloader.h"
 #include "functions.h"
@@ -128,7 +129,32 @@ void ImagePreview::setBadges(const QList<QBouton::Badge> &badges)
 	m_badges = badges;
 	if (m_bouton != nullptr) {
 		m_bouton->setBadges(badges);
+		m_bouton->setToolTip(tooltip());
 	}
+}
+
+void ImagePreview::addBadge(const QBouton::Badge &badge)
+{
+	for (const QBouton::Badge &b : std::as_const(m_badges)) {
+		if (b.text == badge.text) {
+			return;
+		}
+	}
+
+	QList<QBouton::Badge> badges = m_badges;
+	badges.append(badge);
+	setBadges(badges);
+}
+
+QString ImagePreview::tooltip() const
+{
+	QString badges;
+	for (const QBouton::Badge &badge : m_badges) {
+		if (!badge.description.isEmpty()) {
+			badges += QStringLiteral("<b>%1</b><br/>").arg(badge.description.toHtmlEscaped());
+		}
+	}
+	return badges.isEmpty() ? m_image->tooltip() : badges + "<br/>" + m_image->tooltip();
 }
 
 
@@ -200,7 +226,7 @@ void ImagePreview::finishedLoading()
 		l->setFlat(true);
 		l->setChecked(m_checked);
 		l->setInvertToggle(settings->value("invertToggle", false).toBool());
-		l->setToolTip(m_image->tooltip());
+		l->setToolTip(tooltip());
 
 		const QPixmap &thumbnail = m_image->previewImage();
 		if (thumbnail.isNull()) {

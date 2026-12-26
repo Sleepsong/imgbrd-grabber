@@ -24,6 +24,7 @@ class Source;
 class SourceRegistry;
 class UrlDownloaderManager;
 
+class ExistingPostsChecker;
 class Profile : public QObject
 {
 	Q_OBJECT
@@ -104,6 +105,7 @@ class Profile : public QObject
 		Blacklist &getBlacklist();
 		History *getHistory();
 		SearchViews *getSearchViews();
+		ExistingPostsChecker *getExistingPostsChecker();
 		const QMap<QString, Source*> &getSources() const;
 		const QMap<QString, Site*> &getSites() const;
 		const QStringList &getAdditionalTokens() const;
@@ -139,6 +141,7 @@ class Profile : public QObject
 		Blacklist m_blacklist;
 		History *m_history;
 		SearchViews *m_searchViews = nullptr;
+		ExistingPostsChecker *m_existingPostsChecker = nullptr;
 		Md5Database *m_md5s;
 		QMap<QString, Source*> m_sources;
 		QMap<QString, Site*> m_sites;

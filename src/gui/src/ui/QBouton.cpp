@@ -3,6 +3,7 @@
 #include <QPainterPath>
 #include <QPaintEvent>
 #include <QtMath>
+#include <utility>
 
 
 QBouton::QBouton(QVariant id, bool resizeInsteadOfCropping, bool smartSizeHint, int border, QColor color, QWidget *parent)
@@ -143,7 +144,7 @@ void QBouton::paintEvent(QPaintEvent *event)
 		const qreal height = metrics.height() + 2;
 		qreal left = qMax(x, 0) + p + pad;
 		const qreal top = qMax(y, 0) + p + pad;
-		for (const Badge &badge : qAsConst(m_badges)) {
+		for (const Badge &badge : std::as_const(m_badges)) {
 			const QRectF rect(left, top, metrics.horizontalAdvance(badge.text) + 8, height);
 
 			QPainterPath path;
