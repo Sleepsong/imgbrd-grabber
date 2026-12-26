@@ -4,6 +4,8 @@
 #include <QTabWidget>
 #include "tabs/search-tab.h"
 #include "ui/click-menu.h"
+#include "ui/qclosabletabwidget.h"
+#include "ui/tab-group-manager.h"
 
 
 TabSelector::TabSelector(QTabWidget *tabWidget, QPushButton *backButton, QWidget *parent)
@@ -22,7 +24,19 @@ TabSelector::TabSelector(QTabWidget *tabWidget, QPushButton *backButton, QWidget
 
 	connect(m_tabWidget, &QTabWidget::currentChanged, this, &TabSelector::tabChanged);
 
+	// Keep the counter up-to-date when tabs are added or removed
+	auto *closableTabWidget = qobject_cast<QClosableTabWidget*>(m_tabWidget);
+	if (closableTabWidget != nullptr) {
+		m_groups = closableTabWidget->groups();
+		connect(closableTabWidget, &QClosableTabWidget::tabCountChanged, this, &TabSelector::updateCounter);
+	}
+
 	updateCounter();
+}
+
+bool TabSelector::isGroupHeader(QWidget *widget) const
+{
+	return m_groups != nullptr && m_groups->isHeader(widget);
 }
 
 void TabSelector::setShowTabCount(bool showTabCount)
@@ -38,7 +52,14 @@ void TabSelector::markStaticTab(QWidget *tab)
 void TabSelector::updateCounter()
 {
 	if (m_showTabCount) {
-		const QString count = QString::number(m_tabWidget->count() - m_staticTabs.count());
+		int tabCount = 0;
+		for (int i = 0; i < m_tabWidget->count(); ++i) {
+			QWidget *widget = m_tabWidget->widget(i);
+			if (!m_staticTabs.contains(widget) && !isGroupHeader(widget)) {
+				tabCount++;
+			}
+		}
+		const QString count = QString::number(tabCount);
 		setText(count);
 		setMaximumWidth(23 + 7 * count.length());
 	} else {
@@ -75,19 +96,29 @@ void TabSelector::menuAboutToShow()
 		}
 	}
 
-	// Add separator if necessary
-	if (m_tabWidget->count() > m_staticTabs.count()) {
-		m_menu->addSeparator();
-	}
-
 	// Add "dynamic" tabs
+	bool separatorAdded = false;
 	for (int i = 0; i < m_tabWidget->count(); ++i) {
 		QWidget *widget = m_tabWidget->widget(i);
-		if (m_staticTabs.contains(widget)) {
+		if (m_staticTabs.contains(widget) || isGroupHeader(widget)) {
 			continue;
 		}
 
+		// Add separator if necessary
+		if (!separatorAdded && !m_staticTabs.isEmpty()) {
+			m_menu->addSeparator();
+			separatorAdded = true;
+		}
+
 		QAction *action = m_menu->addAction(widget->windowTitle());
+
+		// Show the color of the tab's group
+		TabGroup *group = m_groups != nullptr ? m_groups->groupOf(widget) : nullptr;
+		if (group != nullptr) {
+			action->setIcon(TabGroupManager::colorIcon(group->color));
+			action->setToolTip(m_groups->displayName(group));
+		}
+
 		action->setData(QVariant::fromValue(widget));
 		if (widget == current) {
 			action->setEnabled(false);

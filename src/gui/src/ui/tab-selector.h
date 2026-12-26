@@ -9,6 +9,7 @@ class ClickMenu;
 class QAction;
 class QTabWidget;
 class QWidget;
+class TabGroupManager;
 
 class TabSelector : public QPushButton
 {
@@ -33,7 +34,11 @@ class TabSelector : public QPushButton
 		void selected(QWidget *widget);
 
 	private:
+		bool isGroupHeader(QWidget *widget) const;
+
+	private:
 		QTabWidget *m_tabWidget;
+		TabGroupManager *m_groups = nullptr;
 		QPushButton *m_backButton;
 		ClickMenu *m_menu;
 		QList<QWidget*> m_staticTabs;
