@@ -2,12 +2,15 @@
 #define SEARCH_TAB_H
 
 #include <QCheckBox>
+#include <QDateTime>
+#include <QHash>
 #include <QLabel>
 #include <QLayout>
 #include <QList>
 #include <QPointer>
 #include <QProgressBar>
 #include <QPushButton>
+#include <QSet>
 #include <QSignalMapper>
 #include <QSpinBox>
 #include <QStackedWidget>
@@ -73,6 +76,9 @@ class SearchTab : public QWidget
 		virtual void thumbnailContextMenu(QMenu *menu, const QSharedPointer<Image> &img);
 		QList<QSharedPointer<Page>> getPagesToDownload();
 		QList<Site*> sourcesWithResults(bool eager = false);
+		void startNewPostsView(const SearchQuery &query);
+		void recordNewPostsView(Page *page);
+		bool isNewPost(const QSharedPointer<Image> &img, Page *page) const;
 
 	protected slots:
 		void contextSaveSelected();
@@ -193,6 +199,15 @@ class SearchTab : public QWidget
 		SearchQuery m_lastQuery;
 		bool m_hasLastQuery = false;
 		QList<QPair<int, QSet<QString>>> m_mergedMd5s;
+
+		// New posts since the last time the search was viewed
+		bool m_markNewPosts = false;
+		QString m_newPostsSearch;
+		QStringList m_newPostsTags;
+		QSet<Page*> m_newPostsPages; // pages loaded for the current view
+		QDateTime m_newPostsViewTime;
+		QHash<QString, QDateTime> m_newPostsSince; // site URL => previous view
+		QSet<QString> m_newPostsRecorded; // sites for which this view was saved
 
 		// UI stuff
 		TextEdit *m_postFiltering = nullptr;

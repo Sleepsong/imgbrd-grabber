@@ -38,11 +38,16 @@ void QBouton::setInvertToggle(bool invertToggle)
 { m_invertToggle = invertToggle; }
 void QBouton::setCounter(const QString &counter)
 { m_counter = counter; }
+void QBouton::setBadges(const QList<Badge> &badges)
+{
+	m_badges = badges;
+	update();
+}
 
 void QBouton::paintEvent(QPaintEvent *event)
 {
 	// Used for normal buttons
-	if (!m_resizeInsteadOfCropping && m_border == 0 && m_progressMax == 0 && m_counter.isEmpty()) {
+	if (!m_resizeInsteadOfCropping && m_border == 0 && m_progressMax == 0 && m_counter.isEmpty() && m_badges.isEmpty()) {
 		QPushButton::paintEvent(event);
 		return;
 	}
@@ -123,6 +128,38 @@ void QBouton::paintEvent(QPaintEvent *event)
 
 		painter.setPen(QPen(Qt::white));
 		painter.drawText(notificationRect, Qt::AlignCenter, m_counter);
+	}
+
+	// Draw badges in the top left corner, side by side
+	if (!m_badges.isEmpty()) {
+		QFont font = painter.font();
+		font.setBold(true);
+		font.setPointSizeF(font.pointSizeF() * 0.8);
+		painter.setFont(font);
+		painter.setRenderHint(QPainter::Antialiasing);
+
+		const QFontMetricsF metrics(font);
+		const qreal pad = 3;
+		const qreal height = metrics.height() + 2;
+		qreal left = qMax(x, 0) + p + pad;
+		const qreal top = qMax(y, 0) + p + pad;
+		for (const Badge &badge : qAsConst(m_badges)) {
+			const QRectF rect(left, top, metrics.horizontalAdvance(badge.text) + 8, height);
+
+			QPainterPath path;
+			path.addRoundedRect(rect, height / 2, height / 2);
+			painter.fillPath(path, badge.color);
+			painter.setPen(QPen(QColor(0, 0, 0, 120), 1));
+			painter.drawPath(path);
+
+			// Dark text on light badges, white text on dark ones
+			const QColor &c = badge.color;
+			const int luminance = (c.red() * 299 + c.green() * 587 + c.blue() * 114) / 1000;
+			painter.setPen(luminance >= 150 ? QColor(0x1f1f1f) : QColor(Qt::white));
+			painter.drawText(rect, Qt::AlignCenter, badge.text);
+
+			left += rect.width() + pad;
+		}
 	}
 }
 

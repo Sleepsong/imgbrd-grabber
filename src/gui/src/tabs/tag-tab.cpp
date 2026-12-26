@@ -25,6 +25,7 @@ TagTab::TagTab(Profile *profile, DownloadQueue *downloadQueue, MainWindow *paren
 {
 	ui->setupUi(this);
 	ui->widgetMeant->hide();
+	m_markNewPosts = true;
 
 	// UI members for SearchTab class
 	ui_checkMergeResults = ui->checkMergeResults;

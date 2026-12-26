@@ -91,6 +91,7 @@ Profile::Profile(QString path)
 
 	// History
 	m_history = new History(m_path + "/history.json", this);
+	m_searchViews = new SearchViews(m_path + "/search-views.json");
 
 	// Monitors
 	m_monitorManager = new MonitorManager(m_path + "/monitors.json", this);
@@ -239,6 +240,7 @@ Profile::~Profile()
 	delete m_commands;
 	delete m_md5s;
 	delete m_monitorManager;
+	delete m_searchViews;
 	delete m_downloadQueryManager;
 	delete m_urlDownloaderManager;
 	qDeleteAll(m_sourceRegistries);
@@ -260,6 +262,9 @@ void Profile::sync()
 	syncIgnored();
 	syncBlacklist();
 	m_history->save();
+	if (m_searchViews != nullptr) {
+		m_searchViews->save();
+	}
 
 	// MD5s
 	m_md5s->sync();
@@ -602,6 +607,7 @@ Exiftool &Profile::getExiftool() { return *m_exiftool; }
 QStringList &Profile::getAutoComplete() { return m_autoComplete; }
 Blacklist &Profile::getBlacklist() { return m_blacklist; }
 History *Profile::getHistory() { return m_history; }
+SearchViews *Profile::getSearchViews() { return m_searchViews; }
 const QMap<QString, Source*> &Profile::getSources() const { return m_sources; }
 const QMap<QString, Site*> &Profile::getSites() const { return m_sites; }
 const QStringList &Profile::getAdditionalTokens() const { return m_additionalTokens; }

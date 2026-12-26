@@ -1,6 +1,8 @@
 #ifndef HEADER_QBOUTON
 #define HEADER_QBOUTON
 
+#include <QColor>
+#include <QList>
 #include <QPushButton>
 #include <QVariant>
 
@@ -10,11 +12,18 @@ class QBouton : public QPushButton
 	Q_OBJECT
 
 	public:
+		struct Badge
+		{
+			QString text;
+			QColor color;
+		};
+
 		explicit QBouton(QVariant id = 0, bool resizeInsteadOfCropping = false, bool smartSizeHint = false, int border = 0, QColor color = QColor(), QWidget *parent = nullptr);
 		QVariant id() const;
 		void mousePressEvent(QMouseEvent *event) override;
 		QSize sizeHint() const override;
 		void resizeEvent(QResizeEvent *event) override;
+		void setBadges(const QList<Badge> &badges);
 
 	private:
 		QSize getIconSize(int regionWidth, int regionHeight, bool wOnly = false) const;
@@ -52,6 +61,7 @@ class QBouton : public QPushButton
 		qint64 m_progressMax;
 		bool m_invertToggle;
 		QString m_counter;
+		QList<Badge> m_badges;
 };
 
 #endif

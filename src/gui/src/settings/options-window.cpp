@@ -298,6 +298,7 @@ OptionsWindow::OptionsWindow(Profile *profile, ThemeLoader *themeLoader, QWidget
 	ui->checkInfiniteScrollRememberPage->setChecked(settings->value("infiniteScrollRememberPage", false).toBool());
 	ui->checkScaleFontSize->setChecked(settings->value("Interface/scaleFontSize", true).toBool());
 	ui->checkPreviewVideoIndicator->setChecked(settings->value("Interface/previewVideoIndicator", false).toBool());
+	ui->checkMarkNewPosts->setChecked(settings->value("markNewPosts", true).toBool());
 
 	// Resize
 	settings->beginGroup("ImageSize");
@@ -1379,6 +1380,7 @@ void OptionsWindow::save()
 	settings->setValue("infiniteScroll", infiniteScroll.at(ui->comboInfiniteScroll->currentIndex()));
 	settings->setValue("infiniteScrollRememberPage", ui->checkInfiniteScrollRememberPage->isChecked());
 	settings->setValue("Interface/previewVideoIndicator", ui->checkPreviewVideoIndicator->isChecked());
+	settings->setValue("markNewPosts", ui->checkMarkNewPosts->isChecked());
 
 	settings->setValue("Batch/end", ui->comboBatchEnd->currentIndex());
 	settings->beginGroup("Save");

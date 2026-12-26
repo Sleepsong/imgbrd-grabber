@@ -7,6 +7,7 @@
 #include <QString>
 #include <QStringList>
 #include "history/history.h"
+#include "history/search-views.h"
 #include "models/favorite.h"
 #include "models/filtering/blacklist.h"
 #include "models/filtering/tag-filter-list.h"
@@ -102,6 +103,7 @@ class Profile : public QObject
 		QStringList &getAutoComplete();
 		Blacklist &getBlacklist();
 		History *getHistory();
+		SearchViews *getSearchViews();
 		const QMap<QString, Source*> &getSources() const;
 		const QMap<QString, Site*> &getSites() const;
 		const QStringList &getAdditionalTokens() const;
@@ -136,6 +138,7 @@ class Profile : public QObject
 		QStringList m_customAutoComplete;
 		Blacklist m_blacklist;
 		History *m_history;
+		SearchViews *m_searchViews = nullptr;
 		Md5Database *m_md5s;
 		QMap<QString, Source*> m_sources;
 		QMap<QString, Site*> m_sites;

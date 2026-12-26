@@ -358,6 +358,7 @@ void SearchTab::finishedLoading(Page *page)
 	}
 
 	m_lastPageInformation = page->pageInformation();
+	recordNewPostsView(page);
 
 	// Filter images depending on tabs
 	QList<QSharedPointer<Image>> validImages;
@@ -946,6 +947,9 @@ void SearchTab::addResultsImage(const QSharedPointer<Image> &img, Page *page, bo
 
 	auto *preview = new ImagePreview(img, widget, m_profile, m_downloadQueue, m_parent, this);
 	preview->setCustomContextMenu([this](QMenu *menu, const QSharedPointer<Image> &img) { this->thumbnailContextMenu(menu, img); });
+	if (isNewPost(img, page)) {
+		preview->setBadges({ { tr("NEW"), QColor(m_settings->value("Coloring/Badges/newPosts", "#16a34a").toString()) } });
+	}
 	m_boutons.insert(img.data(), preview);
 	m_thumbnailsLoading.insert(preview, img);
 
@@ -956,6 +960,65 @@ void SearchTab::addResultsImage(const QSharedPointer<Image> &img, Page *page, bo
 	connect(preview, &ImagePreview::clicked, [this, absolutePosition]() { this->openImage(absolutePosition); });
 	connect(preview, &ImagePreview::toggled, [this, absolutePosition](bool toggle, bool range) { this->toggleImage(absolutePosition, toggle, range); });
 	preview->load();
+}
+
+void SearchTab::startNewPostsView(const SearchQuery &query)
+{
+	SearchViews *views = m_profile->getSearchViews();
+	const bool enabled = m_markNewPosts && views != nullptr && m_settings->value("markNewPosts", true).toBool();
+	if (!enabled || !query.gallery.isNull() || !query.endpoint.isEmpty()) {
+		m_newPostsSearch.clear();
+		m_newPostsTags.clear();
+		m_newPostsSince.clear();
+		m_newPostsRecorded.clear();
+		m_newPostsPages.clear();
+		return;
+	}
+
+	// A new search starts a new view, while changing pages keeps comparing with the previous view
+	const QString search = SearchViews::key(query.tags);
+	if (search != m_newPostsSearch || !m_newPostsViewTime.isValid()) {
+		m_newPostsSearch = search;
+		m_newPostsTags = query.tags;
+		m_newPostsViewTime = QDateTime::currentDateTimeUtc();
+		m_newPostsSince.clear();
+		m_newPostsRecorded.clear();
+		m_newPostsPages.clear();
+	}
+
+	// Sources added to the current search use their own previous view
+	for (Site *site : loadSites()) {
+		if (!m_newPostsSince.contains(site->url())) {
+			m_newPostsSince.insert(site->url(), views->lastViewed(site->url(), query.tags));
+		}
+	}
+}
+
+void SearchTab::recordNewPostsView(Page *page)
+{
+	SearchViews *views = m_profile->getSearchViews();
+	if (views == nullptr || m_newPostsSearch.isEmpty() || m_newPostsRecorded.contains(page->website())) {
+		return;
+	}
+	if (!m_newPostsPages.contains(page) || page->images().isEmpty()) {
+		return;
+	}
+
+	views->setLastViewed(page->website(), m_newPostsTags, m_newPostsViewTime);
+	views->save();
+	m_newPostsRecorded.insert(page->website());
+}
+
+bool SearchTab::isNewPost(const QSharedPointer<Image> &img, Page *page) const
+{
+	if (m_newPostsSearch.isEmpty()) {
+		return false;
+	}
+
+	const QString site = img->parentSite() != nullptr ? img->parentSite()->url() : page->website();
+	const QDateTime since = m_newPostsSince.value(site);
+	const QDateTime createdAt = img->createdAt();
+	return since.isValid() && createdAt.isValid() && createdAt > since;
 }
 
 void SearchTab::addHistory(const SearchQuery &query, int page, int ipp, int cols)
@@ -1323,6 +1386,7 @@ void SearchTab::loadTags(SearchQuery query)
 	}
 	m_lastQuery = query;
 	m_hasLastQuery = true;
+	startNewPostsView(query);
 
 	if (ui_widgetMeant != nullptr) {
 		ui_widgetMeant->hide();
@@ -1404,6 +1468,9 @@ void SearchTab::loadPage()
 			m_pages.insert(page->website(), QList<QSharedPointer<Page>>());
 		}
 		m_pages[page->website()].append(QSharedPointer<Page>(page));
+		if (!m_newPostsSearch.isEmpty()) {
+			m_newPostsPages.insert(page);
+		}
 
 		// Set up the layout
 		if (!merged) {

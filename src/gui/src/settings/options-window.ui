@@ -2225,6 +2225,19 @@
           </property>
          </widget>
         </item>
+        <item row="14" column="0" colspan="2">
+         <widget class="QCheckBox" name="checkMarkNewPosts">
+          <property name="toolTip">
+           <string>Add a "NEW" badge to the posts published since the last time you viewed the same search on the same source.</string>
+          </property>
+          <property name="text">
+           <string>Mark posts that are new since the last time a search was viewed</string>
+          </property>
+          <property name="checked">
+           <bool>true</bool>
+          </property>
+         </widget>
+        </item>
        </layout>
       </widget>
       <widget class="QWidget" name="pageInterfaceMainWindowShortcuts">

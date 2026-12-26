@@ -123,6 +123,14 @@ void ImagePreview::setDownloadProgress(qint64 v1, qint64 v2)
 	}
 }
 
+void ImagePreview::setBadges(const QList<QBouton::Badge> &badges)
+{
+	m_badges = badges;
+	if (m_bouton != nullptr) {
+		m_bouton->setBadges(badges);
+	}
+}
+
 
 void ImagePreview::finishedLoadingPreview()
 {
@@ -216,6 +224,9 @@ void ImagePreview::finishedLoading()
 		}
 		if (!m_counter.isEmpty()) {
 			l->setCounter(m_counter);
+		}
+		if (!m_badges.isEmpty()) {
+			l->setBadges(m_badges);
 		}
 
 		connect(l, SIGNAL(appui(int)), this, SIGNAL(clicked()));

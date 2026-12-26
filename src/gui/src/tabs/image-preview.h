@@ -8,6 +8,7 @@
 #include <QSharedPointer>
 #include <QString>
 #include <QUrl>
+#include "ui/QBouton.h"
 
 
 class DownloadQueue;
@@ -15,7 +16,6 @@ class Image;
 class MainWindow;
 class NetworkReply;
 class Profile;
-class QBouton;
 class QMenu;
 class QMovie;
 class QWidget;
@@ -34,6 +34,7 @@ class ImagePreview : public QObject
 		void abort();
 		void setChecked(bool checked);
 		void setDownloadProgress(qint64 v1, qint64 v2);
+		void setBadges(const QList<QBouton::Badge> &badges);
 
 	protected:
 		void showLoadingMessage();
@@ -63,6 +64,7 @@ class ImagePreview : public QObject
 		NetworkReply *m_reply = nullptr;
 		bool m_aborted = false;
 		bool m_checked = false;
+		QList<QBouton::Badge> m_badges;
 
 		QUrl m_thumbnailUrl;
 		QString m_name;
