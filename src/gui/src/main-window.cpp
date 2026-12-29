@@ -652,9 +652,13 @@ void MainWindow::updateTabTitle(QWidget *widget)
 	SearchTab *tab = qobject_cast<SearchTab*>(widget);
 	int index = ui->tabWidget->indexOf(widget);
 	const QString oldText = ui->tabWidget->tabText(index);
-	const QString newText = widget->windowTitle() + (tab != nullptr && tab->isLocked() ? " 🔒" : "");
+	const QString newPosts = tab != nullptr ? tab->newPostsCount() : QString();
+	const QString newText = widget->windowTitle() + (!newPosts.isEmpty() ? " (" + newPosts + ")" : "") + (tab != nullptr && tab->isLocked() ? " 🔒" : "");
 	if (newText != oldText) {
 		ui->tabWidget->setTabText(index, newText);
+	}
+	if (tab != nullptr) {
+		ui->tabWidget->setTabToolTip(index, newPosts.isEmpty() ? QString() : tr("%1 new posts since you last viewed this search").arg(newPosts));
 	}
 }
 void MainWindow::updateTabs()

@@ -480,6 +480,7 @@ void SearchTab::postLoading(Page *page, const QList<QSharedPointer<Image>> &imag
 		addResultsImage(img, page, merged);
 	}
 	checkExistingPosts(page, images);
+	countNewPosts(page, images);
 
 	// Re-enable endless loading if all sources have reached the last page
 	if (finished && page->isValid()) {
@@ -1023,6 +1024,7 @@ void SearchTab::startNewPostsView(const SearchQuery &query)
 		m_newPostsSince.clear();
 		m_newPostsRecorded.clear();
 		m_newPostsPages.clear();
+		clearNewPostsCount();
 		return;
 	}
 
@@ -1035,6 +1037,7 @@ void SearchTab::startNewPostsView(const SearchQuery &query)
 		m_newPostsSince.clear();
 		m_newPostsRecorded.clear();
 		m_newPostsPages.clear();
+		clearNewPostsCount();
 	}
 
 	// Sources added to the current search use their own previous view
@@ -1070,6 +1073,67 @@ bool SearchTab::isNewPost(const QSharedPointer<Image> &img, Page *page) const
 	const QDateTime since = m_newPostsSince.value(site);
 	const QDateTime createdAt = img->createdAt();
 	return since.isValid() && createdAt.isValid() && createdAt > since;
+}
+
+void SearchTab::countNewPosts(Page *page, const QList<QSharedPointer<Image>> &images)
+{
+	if (m_newPostsSearch.isEmpty() || !m_newPostsPages.contains(page)) {
+		return;
+	}
+
+	int valid = 0;
+	int newPosts = 0;
+	for (const QSharedPointer<Image> &img : images) {
+		if (!img->isValid()) {
+			continue;
+		}
+		valid++;
+		if (isNewPost(img, page)) {
+			newPosts++;
+			const QString site = img->parentSite() != nullptr ? img->parentSite()->url() : page->website();
+			const QString id = img->id() != 0 ? QString::number(img->id()) : img->md5();
+			m_newPostsFound.insert(site + "/" + (id.isEmpty() ? img->url().toString() : id));
+		}
+	}
+
+	// A full page of new posts means there might be more on the next page
+	const bool allNew = valid > 0 && newPosts == valid && page->pageImageCount() >= page->imagesPerPage();
+	const auto last = m_newPostsLastPage.value(page->website(), { 0, false });
+	if (page->page() >= last.first) {
+		m_newPostsLastPage.insert(page->website(), { page->page(), allNew });
+	}
+
+	emit titleChanged(this);
+}
+
+void SearchTab::clearNewPostsCount()
+{
+	const bool hadCount = !m_newPostsFound.isEmpty();
+	m_newPostsFound.clear();
+	m_newPostsLastPage.clear();
+	if (hadCount) {
+		emit titleChanged(this);
+	}
+}
+
+QString SearchTab::newPostsCount() const
+{
+	bool more = false;
+	for (const auto &last : m_newPostsLastPage) {
+		more = more || last.second;
+	}
+	return newPostsCountText(m_newPostsFound.count(), more);
+}
+
+QString SearchTab::newPostsCountText(int count, bool more, int max)
+{
+	if (count <= 0) {
+		return QString();
+	}
+	if (count > max || (count == max && more)) {
+		return QString::number(max) + "+";
+	}
+	return QString::number(count) + (more ? "+" : "");
 }
 
 void SearchTab::addHistory(const SearchQuery &query, int page, int ipp, int cols)

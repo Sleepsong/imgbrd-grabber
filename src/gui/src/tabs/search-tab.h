@@ -62,6 +62,8 @@ class SearchTab : public QWidget
 		virtual void write(QJsonObject &json) const = 0;
 		const QString &screenName() const;
 		bool isLocked() const;
+		QString newPostsCount() const;
+		static QString newPostsCountText(int count, bool more, int max = 20);
 		void setLocked(bool locked);
 
 	protected:
@@ -79,6 +81,8 @@ class SearchTab : public QWidget
 		void startNewPostsView(const SearchQuery &query);
 		void recordNewPostsView(Page *page);
 		bool isNewPost(const QSharedPointer<Image> &img, Page *page) const;
+		void countNewPosts(Page *page, const QList<QSharedPointer<Image>> &images);
+		void clearNewPostsCount();
 		Site *existingPostsSite() const;
 		void checkExistingPosts(Page *page, const QList<QSharedPointer<Image>> &images);
 		void addExistingPostBadge(ImagePreview *preview, const QString &site);
@@ -212,6 +216,8 @@ class SearchTab : public QWidget
 		QDateTime m_newPostsViewTime;
 		QHash<QString, QDateTime> m_newPostsSince; // site URL => previous view
 		QSet<QString> m_newPostsRecorded; // sites for which this view was saved
+		QSet<QString> m_newPostsFound; // posts marked as new in the current view
+		QHash<QString, QPair<int, bool>> m_newPostsLastPage; // site URL => last page loaded, and whether all its posts were new
 
 		// UI stuff
 		TextEdit *m_postFiltering = nullptr;
