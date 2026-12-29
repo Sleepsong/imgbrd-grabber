@@ -37,4 +37,22 @@ TEST_CASE("QBouton")
 		// The rest of the thumbnail is left alone
 		REQUIRE(withBadge.pixelColor(80, 80) == QColor(Qt::white));
 	}
+
+	SECTION("The size hint does not depend on the current size")
+	{
+		QPixmap thumbnail(150, 110);
+		thumbnail.fill(Qt::white);
+
+		QBouton button(0, true, true, 3);
+		button.scale(thumbnail, QSize(150, 150));
+		const QSize expected = QSize(150, 110) / button.devicePixelRatio();
+		REQUIRE(button.sizeHint() == expected);
+
+		// Laid out smaller once, such as in place of a loading animation or in a hidden tab
+		button.resize(30, 30);
+		REQUIRE(button.sizeHint() == expected);
+
+		button.resize(400, 400);
+		REQUIRE(button.sizeHint() == expected);
+	}
 }

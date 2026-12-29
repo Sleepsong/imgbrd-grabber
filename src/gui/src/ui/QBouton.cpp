@@ -164,20 +164,14 @@ void QBouton::paintEvent(QPaintEvent *event)
 	}
 }
 
-QSize QBouton::getIconSize(int regionWidth, int regionHeight, bool wOnly) const
+QSize QBouton::getIconSize(int regionWidth, int regionHeight) const
 {
 	int w = iconSize().width();
 	int h = iconSize().height();
 
-	if (wOnly && w <= regionWidth) {
-		return iconSize() / devicePixelRatio();
-	}
-
 	// Calculate ratio to resize by keeping proportions
 	if (m_resizeInsteadOfCropping) {
-		const qreal coefficient = wOnly
-			? qMin(1.0, static_cast<qreal>(regionWidth) / static_cast<qreal>(w))
-			: qMin(1.0, qMin(static_cast<qreal>(regionWidth) / static_cast<qreal>(w), static_cast<qreal>(regionHeight) / static_cast<qreal>(h)));
+		const qreal coefficient = qMin(1.0, qMin(static_cast<qreal>(regionWidth) / static_cast<qreal>(w), static_cast<qreal>(regionHeight) / static_cast<qreal>(h)));
 		w *= coefficient;
 		h *= coefficient;
 	}
@@ -201,8 +195,9 @@ QSize QBouton::sizeHint() const
 		return QPushButton::sizeHint();
 	}
 
-	QSize current = size();
-	return getIconSize(current.width(), current.height(), true);
+	// Always ask for the thumbnail's own size: deriving it from the button's current size made a button laid out
+	// smaller once, for example in place of a loading animation or in a hidden tab, stay small
+	return iconSize() / devicePixelRatio();
 }
 
 void QBouton::mousePressEvent(QMouseEvent *event)

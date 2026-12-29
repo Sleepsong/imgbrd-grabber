@@ -27,7 +27,7 @@ class QBouton : public QPushButton
 		void setBadges(const QList<Badge> &badges);
 
 	private:
-		QSize getIconSize(int regionWidth, int regionHeight, bool wOnly = false) const;
+		QSize getIconSize(int regionWidth, int regionHeight) const;
 
 	public slots:
 		void setId(const QVariant &id);
