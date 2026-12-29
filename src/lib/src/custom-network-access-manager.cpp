@@ -11,6 +11,41 @@
 QQueue<QString> CustomNetworkAccessManager::NextFiles;
 
 
+/**
+ * A reply that never gets an answer, until it is aborted.
+ */
+class HangingNetworkReply : public QNetworkReply
+{
+	public:
+		HangingNetworkReply(const QNetworkRequest &request, QObject *parent)
+			: QNetworkReply(parent)
+		{
+			setRequest(request);
+			setUrl(request.url());
+			open(ReadOnly | Unbuffered);
+		}
+
+		void abort() override
+		{
+			if (isFinished()) {
+				return;
+			}
+			setError(OperationCanceledError, QStringLiteral("Operation canceled"));
+			setFinished(true);
+			emit errorOccurred(OperationCanceledError);
+			emit finished();
+		}
+
+	protected:
+		qint64 readData(char *data, qint64 maxSize) override
+		{
+			Q_UNUSED(data)
+			Q_UNUSED(maxSize)
+			return -1;
+		}
+};
+
+
 CustomNetworkAccessManager::CustomNetworkAccessManager(QObject *parent)
 	: QNetworkAccessManager(parent)
 {
@@ -55,6 +90,11 @@ QNetworkReply *CustomNetworkAccessManager::makeTestReply(const QNetworkRequest &
 	const bool fromQueue = !CustomNetworkAccessManager::NextFiles.isEmpty();
 	if (fromQueue) {
 		path = CustomNetworkAccessManager::NextFiles.dequeue();
+	}
+
+	// Never answered, until aborted
+	if (path == QLatin1String("hang")) {
+		return new HangingNetworkReply(request, this);
 	}
 
 	// Error testing

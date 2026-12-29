@@ -75,4 +75,45 @@ TEST_CASE("ExistingPostsChecker")
 		REQUIRE(!spy.wait(1000));
 		REQUIRE(CustomNetworkAccessManager::NextFiles.isEmpty());
 	}
+
+	SECTION("A search with no answer does not keep its files from being searched again")
+	{
+		setupSource("Danbooru (2.0)");
+		setupSite("Danbooru (2.0)", "danbooru.donmai.us");
+
+		// Only one API, so that cancelling a search makes it fail
+		QSettings settings("tests/resources/sites/Danbooru (2.0)/danbooru.donmai.us/settings.ini", QSettings::IniFormat);
+		settings.clear();
+		settings.setValue("download/throttle_retry", 0);
+		settings.setValue("download/throttle_page", 0);
+		settings.setValue("sources/usedefault", false);
+		settings.setValue("sources/source_1", "json");
+		settings.setValue("sources/source_2", "");
+		settings.setValue("sources/source_3", "");
+		settings.setValue("sources/source_4", "");
+		settings.sync();
+		FileDeleter settingsDeleter(settings.fileName());
+
+		const QScopedPointer<Profile> pProfile(makeProfile());
+		auto *profile = pProfile.data();
+		Site *site = profile->getSites().value("danbooru.donmai.us");
+		REQUIRE(site != nullptr);
+		site->setAutoLogin(false);
+
+		ExistingPostsChecker checker(profile, nullptr, 200);
+		QSignalSpy spy(&checker, &ExistingPostsChecker::found);
+
+		// The source never answers
+		CustomNetworkAccessManager::NextFiles.enqueue("hang");
+		checker.check(site, { a, b });
+		REQUIRE(!spy.wait(1000));
+		REQUIRE(CustomNetworkAccessManager::NextFiles.isEmpty());
+
+		// The same files are searched again, and found
+		CustomNetworkAccessManager::NextFiles.enqueue("tests/resources/pages/danbooru.donmai.us/md5-search.json");
+		checker.check(site, { a, b });
+		REQUIRE(spy.wait(5000));
+		REQUIRE(CustomNetworkAccessManager::NextFiles.isEmpty());
+		REQUIRE(spy.takeFirst()[1].value<QSet<QString>>() == QSet<QString> { a, b });
+	}
 }

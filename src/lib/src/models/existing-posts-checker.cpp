@@ -1,13 +1,14 @@
 #include "models/existing-posts-checker.h"
 #include <QRegularExpression>
+#include <QTimer>
 #include "logger.h"
 #include "models/image.h"
 #include "models/page.h"
 #include "models/site.h"
 
 
-ExistingPostsChecker::ExistingPostsChecker(Profile *profile, QObject *parent)
-	: QObject(parent), m_profile(profile)
+ExistingPostsChecker::ExistingPostsChecker(Profile *profile, QObject *parent, int timeout)
+	: QObject(parent), m_profile(profile), m_timeout(timeout)
 {}
 
 ExistingPostsChecker::~ExistingPostsChecker()
@@ -59,8 +60,27 @@ void ExistingPostsChecker::check(Site *site, const QStringList &md5s)
 			pending.insert(md5);
 		}
 
+		startTimeout(page);
 		page->load();
 	}
+}
+
+void ExistingPostsChecker::startTimeout(Page *page)
+{
+	if (m_timeout <= 0) {
+		return;
+	}
+
+	QTimer::singleShot(m_timeout, page, [this, page]() {
+		if (!m_requests.contains(page)) {
+			return;
+		}
+
+		// Cancelling makes the page fall back to the source's next API, or fail when none is left
+		log(QStringLiteral("[%1] No answer after %2 ms when checking which posts are already on this source").arg(page->website()).arg(m_timeout), Logger::Warning);
+		startTimeout(page);
+		page->abort();
+	});
 }
 
 bool ExistingPostsChecker::exists(const QString &site, const QString &md5) const
@@ -88,6 +108,8 @@ void ExistingPostsChecker::finishedLoading(Page *page)
 
 	if (!page->errors().isEmpty() && page->images().isEmpty()) {
 		log(QStringLiteral("[%1] Could not check which posts are already on this source: %2").arg(key, page->errors().join(", ")), Logger::Warning);
+	} else {
+		log(QStringLiteral("[%1] %2 of %3 posts checked are already on this source").arg(key).arg(found.count()).arg(requested.count()), Logger::Info);
 	}
 
 	m_found[key].unite(found);

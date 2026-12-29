@@ -18,13 +18,18 @@ class Site;
  * The source is searched with "md5:hash1,hash2,...", as supported by Danbooru, so it gets one search per batch of
  * files and not one per file. Files found are remembered until the application closes; the others are searched again
  * on the next check, so that posts uploaded in the meantime are found.
+ *
+ * A search with no answer after the timeout (in milliseconds, 0 for none) is cancelled, which makes the page try the
+ * source's next API, until none is left. Without it, a search that never got an answer, for example one sent on a
+ * connection that the network dropped without telling either end, kept its files from being searched again until the
+ * application restarted.
  */
 class ExistingPostsChecker : public QObject
 {
 	Q_OBJECT
 
 	public:
-		explicit ExistingPostsChecker(Profile *profile, QObject *parent = nullptr);
+		explicit ExistingPostsChecker(Profile *profile, QObject *parent = nullptr, int timeout = 30000);
 		~ExistingPostsChecker() override;
 
 		/**
@@ -51,9 +56,11 @@ class ExistingPostsChecker : public QObject
 		void failedLoading(Page *page);
 
 	private:
+		void startTimeout(Page *page);
 		void done(Page *page);
 
 		Profile *m_profile;
+		int m_timeout;
 		QHash<QString, QSet<QString>> m_found;
 		QHash<QString, QSet<QString>> m_pending;
 		QHash<Page*, QStringList> m_requests;
