@@ -246,45 +246,6 @@
           </item>
          </widget>
         </item>
-        <item row="3" column="0">
-         <widget class="QLabel" name="labelCheckForUpdates">
-          <property name="text">
-           <string>Check for updates</string>
-          </property>
-         </widget>
-        </item>
-        <item row="3" column="1">
-         <widget class="QComboBox" name="comboCheckForUpdates">
-          <property name="currentIndex">
-           <number>4</number>
-          </property>
-          <item>
-           <property name="text">
-            <string>Every time</string>
-           </property>
-          </item>
-          <item>
-           <property name="text">
-            <string>Once a day</string>
-           </property>
-          </item>
-          <item>
-           <property name="text">
-            <string>Once a week</string>
-           </property>
-          </item>
-          <item>
-           <property name="text">
-            <string>Once a month</string>
-           </property>
-          </item>
-          <item>
-           <property name="text">
-            <string>Never</string>
-           </property>
-          </item>
-         </widget>
-        </item>
         <item row="4" column="0">
          <widget class="QLabel" name="label_48">
           <property name="text">
@@ -419,8 +380,6 @@
        <zorder>label_65</zorder>
        <zorder>lineAdd</zorder>
        <zorder>checkConfirmClose</zorder>
-       <zorder>labelCheckForUpdates</zorder>
-       <zorder>comboCheckForUpdates</zorder>
        <zorder>labelGlobalPostFilter</zorder>
        <zorder>lineGlobalPostFilter</zorder>
        <zorder>checkSendUsageData</zorder>
@@ -6104,7 +6063,6 @@
   <tabstop>treeWidget</tabstop>
   <tabstop>comboLanguages</tabstop>
   <tabstop>comboStart</tabstop>
-  <tabstop>comboCheckForUpdates</tabstop>
   <tabstop>lineWhitelist</tabstop>
   <tabstop>comboWhitelist</tabstop>
   <tabstop>lineAdd</tabstop>
